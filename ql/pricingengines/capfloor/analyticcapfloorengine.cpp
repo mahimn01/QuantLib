@@ -18,6 +18,7 @@
 */
 
 #include <ql/pricingengines/capfloor/analyticcapfloorengine.hpp>
+#include <ql/pricingengines/capfloor/discretizedcapfloor.hpp>
 #include <ql/optional.hpp>
 #include <utility>
 
@@ -46,6 +47,12 @@ namespace QuantLib {
             referenceDate = termStructure_->referenceDate();
             dayCounter = termStructure_->dayCounter();
         }
+
+        // models that don't fit a term structure provide their own
+        // forwards, so there's no basis to add in that case
+        const Handle<YieldTermStructure> discountCurve =
+            tsmodel != nullptr ? tsmodel->termStructure() : Handle<YieldTermStructure>();
+        const std::vector<Real> basis = detail::capFloorBasis(arguments_, discountCurve);
 
         Real value = 0.0;
         CapFloor::Type type = arguments_.type;
@@ -105,7 +112,7 @@ namespace QuantLib {
                         Real temp = 1.0+arguments_.capRates[i]*tenor;
                         value += arguments_.nominals[i] *
                             gearing * temp *
-                            model_->discountBondOption(capletBondType, 1.0/temp,
+                            model_->discountBondOption(capletBondType, basis[i]/temp,
                                                        maturity, paymentTime);
                     }
                     if (type == CapFloor::Floor || type == CapFloor::Collar) {
@@ -113,7 +120,7 @@ namespace QuantLib {
                         Real mult = (type == CapFloor::Floor) ? 1.0 : -1.0;
                         value += arguments_.nominals[i] *
                             gearing * temp * mult *
-                            model_->discountBondOption(floorletBondType, 1.0/temp,
+                            model_->discountBondOption(floorletBondType, basis[i]/temp,
                                                        maturity, paymentTime);
                     }
                 }

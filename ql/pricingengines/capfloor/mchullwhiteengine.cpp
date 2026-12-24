@@ -18,6 +18,7 @@
  FOR A PARTICULAR PURPOSE.  See the license for more details.
 */
 
+#include <ql/pricingengines/capfloor/discretizedcapfloor.hpp>
 #include <ql/pricingengines/capfloor/mchullwhiteengine.hpp>
 #include <utility>
 
@@ -26,7 +27,8 @@ namespace QuantLib::detail {
         HullWhiteCapFloorPricer::HullWhiteCapFloorPricer(const CapFloor::arguments& args,
                                                          ext::shared_ptr<HullWhite> model,
                                                          Time forwardMeasureTime)
-        : args_(args), model_(std::move(model)), forwardMeasureTime_(forwardMeasureTime) {
+        : args_(args), model_(std::move(model)), forwardMeasureTime_(forwardMeasureTime),
+          basis_(capFloorBasis(args, model_->termStructure())) {
             endDiscount_ =
                 model_->termStructure()->discount(forwardMeasureTime_);
 
@@ -85,7 +87,7 @@ namespace QuantLib::detail {
                             model_->discountBond(fixing, start, ri_1);
                         DiscountFactor d2 =
                             model_->discountBond(fixing, end, ri_1);
-                        currentLibor = (d1/d2-1)/tau;
+                        currentLibor = (basis_[i]*d1/d2-1.0)/tau;
                     }
 
                     Real accrualFactor =

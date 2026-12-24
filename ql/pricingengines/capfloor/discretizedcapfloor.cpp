@@ -22,10 +22,32 @@
 
 namespace QuantLib {
 
+    namespace detail {
+
+        std::vector<Real> capFloorBasis(const CapFloor::arguments& args,
+                                        const Handle<YieldTermStructure>& discountCurve) {
+            std::vector<Real> basis(args.endDates.size(), 1.0);
+            if (discountCurve.empty())
+                return basis;
+
+            for (Size i = 0; i < basis.size(); ++i) {
+                if (args.forwards[i] == Null<Rate>() ||
+                    args.startDates[i] < discountCurve->referenceDate())
+                    continue;
+                basis[i] = (1.0 + args.forwards[i] * args.accrualTimes[i]) *
+                           discountCurve->discount(args.endDates[i]) /
+                           discountCurve->discount(args.startDates[i]);
+            }
+            return basis;
+        }
+
+    }
+
     DiscretizedCapFloor::DiscretizedCapFloor(const CapFloor::arguments& args,
                                              const Date& referenceDate,
-                                             const DayCounter& dayCounter)
-    : arguments_(args) {
+                                             const DayCounter& dayCounter,
+                                             const Handle<YieldTermStructure>& discountCurve)
+    : arguments_(args), basis_(detail::capFloorBasis(args, discountCurve)) {
 
         startTimes_.resize(args.startDates.size());
         for (Size i=0; i<startTimes_.size(); ++i)
@@ -77,7 +99,7 @@ namespace QuantLib {
                 if ( (type == CapFloor::Cap) ||
                      (type == CapFloor::Collar)) {
                     Real accrual = 1.0 + arguments_.capRates[i]*tenor;
-                    Real strike = 1.0/accrual;
+                    Real strike = basis_[i]/accrual;
                     for (Size j=0; j<values_.size(); j++)
                         values_[j] += nominal*accrual*gearing*
                             std::max<Real>(sign*(strike - bond.values()[j]), 0.0);
@@ -86,7 +108,7 @@ namespace QuantLib {
                 if ( (type == CapFloor::Floor) ||
                      (type == CapFloor::Collar)) {
                     Real accrual = 1.0 + arguments_.floorRates[i]*tenor;
-                    Real strike = 1.0/accrual;
+                    Real strike = basis_[i]/accrual;
                     Real mult = (type == CapFloor::Floor)?1.0:-1.0;
                     for (Size j=0; j<values_.size(); j++)
                         values_[j] += nominal*accrual*mult*gearing*

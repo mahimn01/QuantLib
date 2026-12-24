@@ -1079,6 +1079,76 @@ BOOST_AUTO_TEST_CASE(testOptionLetsDeltaAtZeroVolatility) {
     }
 }
 
+BOOST_AUTO_TEST_CASE(testShortRateEnginesWithForwardingCurve) {
+
+    BOOST_TEST_MESSAGE("Testing short-rate cap/floor engines "
+                       "with different forwarding and discount curves...");
+
+    CommonVars vars;
+
+    Date today = Settings::instance().evaluationDate();
+    DayCounter dayCounter = Actual365Fixed();
+    Handle<YieldTermStructure> discountCurve(flatRate(today, 0.03, dayCounter));
+
+    auto hullWhite = ext::make_shared<HullWhite>(discountCurve, 0.03, 0.01);
+    auto gsr = ext::make_shared<Gsr>(discountCurve, std::vector<Date>(),
+                                     std::vector<Real>{0.01}, 0.03);
+    auto reference = ext::make_shared<Gaussian1dCapFloorEngine>(gsr, 128, 8.0);
+
+    struct Case {
+        std::string name;
+        ext::shared_ptr<PricingEngine> engine;
+        Real tolerance;
+    };
+    std::vector<Case> cases = {
+        {"analytic", ext::make_shared<AnalyticCapFloorEngine>(hullWhite), 1.0e-2},
+        {"tree", ext::make_shared<TreeCapFloorEngine>(hullWhite, 200), 1.5e-2},
+        {"Monte Carlo",
+         MakeMCHullWhiteCapFloorEngine<LowDiscrepancy>(hullWhite).withSamples(4095), 1.5e-2}
+    };
+
+    Date start = vars.calendar.advance(vars.settlement, 1, Years);
+    Leg leg = vars.makeLeg(start, 5);
+
+    for (Spread basis : {-0.0020, 0.0, 0.0020, 0.0050}) {
+        vars.termStructure.linkTo(flatRate(today, 0.03 + basis, dayCounter));
+        for (Rate strike : {0.02, 0.03, 0.04}) {
+            Cap cap(leg, {strike});
+            Floor floor(leg, {strike});
+            Real swapValue = 0.0;
+            for (const auto& cf : leg) {
+                auto coupon = ext::dynamic_pointer_cast<Coupon>(cf);
+                swapValue += coupon->nominal() * coupon->accrualPeriod() *
+                    (coupon->rate() - strike) * discountCurve->discount(coupon->date());
+            }
+
+            cap.setPricingEngine(reference);
+            Real expected = cap.NPV();
+
+            for (const auto& c : cases) {
+                cap.setPricingEngine(c.engine);
+                floor.setPricingEngine(c.engine);
+                Real capValue = cap.NPV(), floorValue = floor.NPV();
+                if (std::fabs(capValue - expected) > c.tolerance)
+                    BOOST_ERROR(c.name << " engine: failed to reproduce cap value"
+                                << std::setprecision(8)
+                                << "\n    basis:      " << basis
+                                << "\n    strike:     " << strike
+                                << "\n    calculated: " << capValue
+                                << "\n    expected:   " << expected);
+                if (std::fabs(capValue - floorValue - swapValue) > c.tolerance)
+                    BOOST_ERROR(c.name << " engine: cap - floor is not the swap value"
+                                << std::setprecision(8)
+                                << "\n    basis:  " << basis
+                                << "\n    strike: " << strike
+                                << "\n    cap:    " << capValue
+                                << "\n    floor:  " << floorValue
+                                << "\n    swap:   " << swapValue);
+            }
+        }
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 BOOST_AUTO_TEST_SUITE_END()

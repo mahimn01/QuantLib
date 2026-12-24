@@ -48,6 +48,7 @@ namespace QuantLib {
             Time forwardMeasureTime_;
             DiscountFactor endDiscount_;
             std::vector<Time> startTimes_, endTimes_, fixingTimes_;
+            std::vector<Real> basis_;
         };
 
     }

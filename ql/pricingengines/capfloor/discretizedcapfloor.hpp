@@ -27,14 +27,46 @@
 
 #include <ql/instruments/capfloor.hpp>
 #include <ql/discretizedasset.hpp>
+#include <ql/termstructures/yieldtermstructure.hpp>
 
 namespace QuantLib {
 
+    namespace detail {
+
+        //! Forwarding basis of a cap or floor in a model for the discount curve
+        /*! If \f$ P \f$ is the discount curve and \f$ F_i \f$ is the
+            forecast rate for the \f$ i \f$-th caplet, covering the
+            period between \f$ S_i \f$ and \f$ T_i \f$, this
+            function returns
+
+            \f[ \beta_i = (1 + F_i \tau_i) \frac{P(0,T_i)}{P(0,S_i)}. \f]
+
+            When the basis is assumed to be deterministic, a caplet
+            with strike \f$ K \f$ is worth \f$ 1+K\tau_i \f$ puts on
+            the discount bond between \f$ S_i \f$ and \f$ T_i \f$
+            with strike \f$ \beta_i/(1+K\tau_i) \f$.  This is also the
+            assumption made by the Gaussian1d engine.
+
+            The factors are 1 when the same curve is used for
+            forecasting and discounting, and are also set to 1 if no
+            discount curve is passed or if the caplet already started.
+        */
+        std::vector<Real> capFloorBasis(const CapFloor::arguments& args,
+                                        const Handle<YieldTermStructure>& discountCurve);
+
+    }
+
     class DiscretizedCapFloor : public DiscretizedAsset {
       public:
+        /*! If the discount curve fitted by the short-rate model is
+            passed, the difference between the forecast fixings and
+            the forwards implied by the model is taken into account;
+            see detail::capFloorBasis.
+        */
         DiscretizedCapFloor(const CapFloor::arguments& args,
                             const Date& referenceDate,
-                            const DayCounter& dayCounter);
+                            const DayCounter& dayCounter,
+                            const Handle<YieldTermStructure>& discountCurve = {});
         void reset(Size size) override;
         std::vector<Time> mandatoryTimes() const override;
 
@@ -46,6 +78,7 @@ namespace QuantLib {
         CapFloor::arguments arguments_;
         std::vector<Time> startTimes_;
         std::vector<Time> endTimes_;
+        std::vector<Real> basis_;
     };
 
 }
