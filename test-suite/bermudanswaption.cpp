@@ -876,9 +876,11 @@ BOOST_AUTO_TEST_CASE(testTreeEngineWithForwardingCurve) {
     };
 
     std::vector<Date> resetDates(fixedSchedule.begin(), fixedSchedule.end() - 1);
-    std::vector<Date> noticeDates;
-    for (const auto& d : resetDates)
+    std::vector<Date> noticeDates, midPeriodDates;
+    for (const auto& d : resetDates) {
         noticeDates.push_back(calendar.advance(d, -2, Days));
+        midPeriodDates.push_back(calendar.advance(d, 3, Months));
+    }
 
     auto model = ext::make_shared<HullWhite>(discountCurve, 0.03, 0.01);
     auto treeEngine = ext::make_shared<TreeSwaptionEngine>(model, 150);
@@ -893,7 +895,7 @@ BOOST_AUTO_TEST_CASE(testTreeEngineWithForwardingCurve) {
             auto atmSwap = makeSwap(Swap::Payer, 0.0, overnight);
             atmSwap->setPricingEngine(ext::make_shared<DiscountingSwapEngine>(discountCurve));
             Rate atm = atmSwap->fairRate();
-            for (const auto& dates : {resetDates, noticeDates}) {
+            for (const auto& dates : {resetDates, noticeDates, midPeriodDates}) {
                 auto exercise = ext::make_shared<BermudanExercise>(dates);
                 for (auto type : {Swap::Payer, Swap::Receiver}) {
                     Swaption swaption(makeSwap(type, atm, overnight), exercise);
